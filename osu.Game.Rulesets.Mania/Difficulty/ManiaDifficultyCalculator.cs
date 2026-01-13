@@ -19,6 +19,7 @@ using osu.Game.Rulesets.Mania.Scoring;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Scoring;
+using MinaCalc;
 
 namespace osu.Game.Rulesets.Mania.Difficulty
 {
@@ -44,15 +45,36 @@ namespace osu.Game.Rulesets.Mania.Difficulty
             HitWindows hitWindows = new ManiaHitWindows();
             hitWindows.SetDifficulty(beatmap.Difficulty.OverallDifficulty);
 
+            var notes = beatmap.HitObjects
+                .Cast<ManiaHitObject>()
+                .GroupBy(h => h.StartTime)
+                .Select(g =>
+                {
+                    uint mask = 0;
+                    foreach (var h in g)
+                        mask |= 1u << h.Column;
+
+                    return new MinaCalcNote
+                    {
+                        Notes = mask,
+                        RowTime = (float)(g.Key / 1000.0)
+                    };
+                })
+            .OrderBy(n => n.RowTime).ToArray();
+
+            using var calc = new Calculator();
+
+            double msd = calc.CalculateSsr(notes).Overall;
             ManiaDifficultyAttributes attributes = new ManiaDifficultyAttributes
             {
-                StarRating = skills.OfType<Strain>().Single().DifficultyValue() * difficulty_multiplier,
+                StarRating = Math.Pow(msd / 40.0, 2.11) * 12,
                 Mods = mods,
                 MaxCombo = beatmap.HitObjects.Sum(maxComboForObject),
             };
 
             return attributes;
         }
+
 
         private static int maxComboForObject(HitObject hitObject)
         {
